@@ -1,0 +1,7 @@
+{
+  "name": "FlyerBeat AI",
+  "description": "Generate stunning event flyers and song previews with AI-powered lyrics, visuals, and voice synthesis.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
