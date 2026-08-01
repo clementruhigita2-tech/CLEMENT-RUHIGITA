@@ -1,313 +1,238 @@
+import React, { useMemo, useState } from 'react';
 
-import React, { useState, useRef } from 'react';
-import { AppState, SongData } from './types';
-import { generateSongLyricsAndMetadata, generateFlyerImage, generateAudioSpeech } from './services/geminiService';
-import AudioPreview from './components/AudioPreview';
+type Product = {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  price: number;
+  accent: string;
+  fileType: string;
+  delivery: string;
+};
+
+type Order = {
+  product: Product;
+  customerName: string;
+  email: string;
+  orderNumber: string;
+  downloadLink: string;
+};
+
+const products: Product[] = [
+  {
+    id: 'dusk-gold-frame',
+    name: 'Dusk Gold Frame Pack',
+    tagline: 'Warm luxury overlays for portraits and prints.',
+    description: '12 high-resolution PNG frames with transparent centers, perfect for memorials, invitations, wall art, and social posts.',
+    price: 19,
+    accent: 'from-amber-400 via-orange-500 to-purple-600',
+    fileType: 'PNG + PDF guide',
+    delivery: 'Instant email delivery',
+  },
+  {
+    id: 'midnight-dusk-frame',
+    name: 'Midnight Dusk Frame',
+    tagline: 'Deep blue evening frames for premium designs.',
+    description: '8 editable frame assets sized for square posts, flyers, and printable 8x10 artwork.',
+    price: 15,
+    accent: 'from-blue-500 via-indigo-600 to-slate-900',
+    fileType: 'PNG + Canva link',
+    delivery: 'Download link by email',
+  },
+  {
+    id: 'rose-dusk-frame',
+    name: 'Rose Dusk Frame Bundle',
+    tagline: 'Soft rose gradients for elegant digital products.',
+    description: 'A romantic bundle of 10 digital frames for creators, photographers, and print shops.',
+    price: 22,
+    accent: 'from-rose-400 via-fuchsia-500 to-violet-700',
+    fileType: 'PNG + PSD',
+    delivery: 'Secure link after payment',
+  },
+];
+
+const formatCurrency = (value: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
 
 const App: React.FC = () => {
-  const [topic, setTopic] = useState('');
-  const [genre, setGenre] = useState('Pop');
-  const [selectedVoice, setSelectedVoice] = useState('Kore');
-  const [status, setStatus] = useState<AppState>(AppState.IDLE);
-  const [error, setError] = useState<string | null>(null);
-  const [userImage, setUserImage] = useState<string | null>(null);
-  
-  const [songData, setSongData] = useState<SongData | null>(null);
-  const [flyerUrl, setFlyerUrl] = useState<string | null>(null);
-  const [audioBuffer, setAudioBuffer] = useState<Uint8Array | null>(null);
+  const [selectedProductId, setSelectedProductId] = useState(products[0].id);
+  const [customerName, setCustomerName] = useState('');
+  const [email, setEmail] = useState('');
+  const [isPaying, setIsPaying] = useState(false);
+  const [order, setOrder] = useState<Order | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const selectedProduct = useMemo(
+    () => products.find((product) => product.id === selectedProductId) ?? products[0],
+    [selectedProductId],
+  );
 
-  const genres = ['Pop', 'Rock', 'Electronic', 'Jazz', 'Hip-Hop', 'Acoustic', 'Synthwave'];
-  
-  const voices = [
-    { id: 'Kore', label: 'Female', tone: 'Happy/Bright', icon: 'fa-face-smile' },
-    { id: 'Puck', label: 'Female', tone: 'Energetic/Youthful', icon: 'fa-bolt' },
-    { id: 'Zephyr', label: 'Female', tone: 'Smooth/Calm', icon: 'fa-wind' },
-    { id: 'Charon', label: 'Male', tone: 'Deep/Sad', icon: 'fa-cloud-showers-heavy' },
-    { id: 'Fenrir', label: 'Male', tone: 'Intense/Powerful', icon: 'fa-fire-flame-curved' }
-  ];
+  const handleCheckout = (event: React.FormEvent) => {
+    event.preventDefault();
+    setIsPaying(true);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setUserImage(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
+    window.setTimeout(() => {
+      const orderNumber = `DSK-${Date.now().toString().slice(-6)}`;
+      setOrder({
+        product: selectedProduct,
+        customerName,
+        email,
+        orderNumber,
+        downloadLink: `https://your-store.com/downloads/${selectedProduct.id}?order=${orderNumber}`,
+      });
+      setIsPaying(false);
+    }, 900);
   };
-
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!topic) return;
-
-    setStatus(AppState.GENERATING_LYRICS);
-    setError(null);
-    setSongData(null);
-    setFlyerUrl(null);
-    setAudioBuffer(null);
-
-    try {
-      // 1. Generate Lyrics & Meta
-      const data = await generateSongLyricsAndMetadata(topic, genre);
-      setSongData(data);
-      
-      // 2. Image Step
-      setStatus(AppState.GENERATING_IMAGE);
-      if (userImage) {
-        // Use user-provided image
-        setFlyerUrl(userImage);
-      } else {
-        // Generate Image
-        const img = await generateFlyerImage(data.imagePrompt);
-        if (img) setFlyerUrl(img);
-      }
-
-      // 3. Generate Audio with selected voice and tone
-      setStatus(AppState.GENERATING_AUDIO);
-      const voiceConfig = voices.find(v => v.id === selectedVoice);
-      const audio = await generateAudioSpeech(data.lyrics, selectedVoice, voiceConfig?.tone);
-      if (audio) setAudioBuffer(audio);
-
-      setStatus(AppState.COMPLETED);
-    } catch (err: any) {
-      console.error(err);
-      setError("Something went wrong. Please try again.");
-      setStatus(AppState.ERROR);
-    }
-  };
-
-  const isProcessing = status !== AppState.IDLE && status !== AppState.COMPLETED && status !== AppState.ERROR;
 
   return (
-    <div className="min-h-screen pb-20">
-      {/* Header */}
-      <nav className="p-6 flex justify-between items-center border-b border-white/10 sticky top-0 bg-black/80 backdrop-blur-md z-50">
-        <div className="flex items-center gap-2">
-          <div className="w-10 h-10 bg-gradient-to-tr from-blue-500 to-purple-500 rounded-lg flex items-center justify-center">
-            <i className="fa-solid fa-music text-white text-xl"></i>
+    <div className="min-h-screen bg-[#09090f] text-white">
+      <nav className="sticky top-0 z-50 border-b border-white/10 bg-[#09090f]/85 px-6 py-5 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-fuchsia-600 shadow-lg shadow-fuchsia-500/20">
+              <i className="fa-solid fa-store text-lg"></i>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.35em] text-amber-200">Digital Store</p>
+              <h1 className="text-xl font-black tracking-tight">Dusk Frame Market</h1>
+            </div>
           </div>
-          <h1 className="text-xl font-bold tracking-tight">FlyerBeat <span className="text-blue-400">AI</span></h1>
-        </div>
-        <div className="hidden md:block text-sm text-gray-400 font-medium">
-          Create • Visualize • Hear
+          <a href="#checkout" className="rounded-full bg-white px-5 py-2 text-sm font-bold text-black transition hover:bg-amber-200">
+            Buy a Frame
+          </a>
         </div>
       </nav>
 
-      <main className="max-w-6xl mx-auto px-6 pt-12">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          
-          {/* Left Column: Input */}
-          <section className="space-y-8">
-            <div className="space-y-2">
-              <h2 className="text-4xl font-bold leading-tight">Bring your song to <span className="gradient-text">life.</span></h2>
-              <p className="text-gray-400 text-lg">Generate professional flyers, unique lyrics, and an AI-voiced preview in seconds.</p>
+      <main className="mx-auto max-w-7xl px-6 py-12">
+        <section className="grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
+          <div className="space-y-7">
+            <div className="inline-flex rounded-full border border-amber-300/30 bg-amber-300/10 px-4 py-2 text-sm font-semibold text-amber-100">
+              Sell digital frames with automatic email download links
             </div>
+            <div className="space-y-5">
+              <h2 className="max-w-4xl text-5xl font-black leading-[0.98] tracking-tight md:text-7xl">
+                Premium dusk frames customers can buy and download instantly.
+              </h2>
+              <p className="max-w-2xl text-lg leading-8 text-slate-300">
+                Showcase digital products, collect customer details at checkout, confirm payment, and show the download link that would also be sent to the buyer's email.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {['Secure checkout', 'Email delivery', 'Digital downloads'].map((item) => (
+                <div key={item} className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm font-bold text-slate-200">
+                  <i className="fa-solid fa-circle-check mr-2 text-emerald-300"></i>
+                  {item}
+                </div>
+              ))}
+            </div>
+          </div>
 
-            <form onSubmit={handleGenerate} className="space-y-6 glass p-8 rounded-3xl">
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Song Topic or Concept</label>
-                <textarea
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder="e.g. A neon-lit night in Tokyo, a heartbreak in the rain, or a summer beach party..."
-                  className="w-full bg-black/50 border border-white/10 rounded-2xl p-4 focus:ring-2 focus:ring-blue-500 outline-none min-h-[120px] transition-all"
+          <div className="rounded-[2rem] border border-white/10 bg-white/[0.04] p-4 shadow-2xl shadow-purple-900/20">
+            <div className={`aspect-square rounded-[1.5rem] bg-gradient-to-br ${selectedProduct.accent} p-8`}>
+              <div className="flex h-full flex-col justify-between rounded-[1.25rem] border-4 border-white/60 bg-black/25 p-6 text-center backdrop-blur-sm">
+                <p className="text-sm font-black uppercase tracking-[0.35em] text-white/80">Digital Frame</p>
+                <div>
+                  <h3 className="text-4xl font-black drop-shadow-lg">{selectedProduct.name}</h3>
+                  <p className="mt-3 text-white/80">{selectedProduct.tagline}</p>
+                </div>
+                <p className="text-3xl font-black">{formatCurrency(selectedProduct.price)}</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="mt-16 grid gap-8 lg:grid-cols-[1fr_420px]" id="checkout">
+          <div>
+            <div className="mb-6 flex items-end justify-between gap-4">
+              <div>
+                <p className="text-sm font-bold uppercase tracking-[0.3em] text-fuchsia-300">Products</p>
+                <h2 className="mt-2 text-3xl font-black">Choose your digital frame</h2>
+              </div>
+            </div>
+            <div className="grid gap-5 md:grid-cols-3">
+              {products.map((product) => (
+                <button
+                  key={product.id}
+                  type="button"
+                  onClick={() => setSelectedProductId(product.id)}
+                  className={`text-left rounded-3xl border p-5 transition hover:-translate-y-1 ${
+                    selectedProductId === product.id ? 'border-amber-300 bg-amber-300/10' : 'border-white/10 bg-white/[0.04] hover:border-white/25'
+                  }`}
+                >
+                  <div className={`mb-5 h-32 rounded-2xl bg-gradient-to-br ${product.accent}`}></div>
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="text-lg font-black">{product.name}</h3>
+                    <p className="font-black text-amber-200">{formatCurrency(product.price)}</p>
+                  </div>
+                  <p className="mt-3 text-sm leading-6 text-slate-300">{product.description}</p>
+                  <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold text-slate-200">
+                    <span className="rounded-full bg-white/10 px-3 py-1">{product.fileType}</span>
+                    <span className="rounded-full bg-white/10 px-3 py-1">{product.delivery}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <aside className="rounded-3xl border border-white/10 bg-white/[0.06] p-6 shadow-xl">
+            <h2 className="text-2xl font-black">Checkout</h2>
+            <p className="mt-2 text-sm text-slate-300">Enter buyer details. After payment, the customer receives a download link by email.</p>
+
+            <form onSubmit={handleCheckout} className="mt-6 space-y-4">
+              <label className="block text-sm font-bold text-slate-200">
+                Customer name
+                <input
+                  value={customerName}
+                  onChange={(event) => setCustomerName(event.target.value)}
+                  className="mt-2 w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3 outline-none ring-amber-300/40 transition focus:ring-4"
+                  placeholder="Jane Customer"
                   required
                 />
-              </div>
+              </label>
+              <label className="block text-sm font-bold text-slate-200">
+                Email for download link
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className="mt-2 w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3 outline-none ring-amber-300/40 transition focus:ring-4"
+                  placeholder="customer@email.com"
+                  required
+                />
+              </label>
 
-              <div className="space-y-4">
-                {/* Image Selection Area */}
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-300 uppercase tracking-wider flex justify-between">
-                    <span>Flyer Artwork</span>
-                    <span className="text-blue-400 text-[10px] font-bold">OPTIONAL</span>
-                  </label>
-                  
-                  <div className="flex items-center gap-4">
-                    <input 
-                      type="file" 
-                      accept="image/*" 
-                      onChange={handleImageUpload} 
-                      className="hidden" 
-                      ref={fileInputRef} 
-                    />
-                    {!userImage ? (
-                      <button 
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="w-full h-24 border-2 border-dashed border-white/10 rounded-2xl flex flex-col items-center justify-center text-gray-400 hover:border-blue-500 hover:text-blue-400 transition-all bg-white/5"
-                      >
-                        <i className="fa-solid fa-cloud-arrow-up text-xl mb-1"></i>
-                        <span className="text-xs font-bold uppercase tracking-tight">Upload Custom Image</span>
-                        <span className="text-[10px] opacity-60 mt-1">(Leave empty to generate AI image)</span>
-                      </button>
-                    ) : (
-                      <div className="w-full flex items-center gap-4 bg-white/5 p-3 rounded-2xl border border-white/10">
-                        <img src={userImage} alt="User upload preview" className="w-16 h-16 object-cover rounded-xl border border-white/20" />
-                        <div className="flex-1 overflow-hidden">
-                          <p className="text-xs font-bold text-gray-300 truncate">Custom Artwork Selected</p>
-                          <button 
-                            type="button" 
-                            onClick={() => setUserImage(null)}
-                            className="text-[10px] font-bold text-red-400 uppercase tracking-widest mt-1 hover:text-red-300 transition-colors"
-                          >
-                            Remove Image
-                          </button>
-                        </div>
-                        <i className="fa-solid fa-check-circle text-green-500 text-xl mr-2"></i>
-                      </div>
-                    )}
-                  </div>
+              <div className="rounded-2xl bg-black/30 p-4">
+                <div className="flex justify-between text-sm text-slate-300">
+                  <span>{selectedProduct.name}</span>
+                  <span>{formatCurrency(selectedProduct.price)}</span>
                 </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Genre</label>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                    {genres.map(g => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => setGenre(g)}
-                        className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
-                          genre === g 
-                          ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' 
-                          : 'bg-white/5 text-gray-400 hover:bg-white/10'
-                        }`}
-                      >
-                        {g}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Select AI Voice & Tone</label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                    {voices.map(v => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => setSelectedVoice(v.id)}
-                        className={`px-3 py-4 rounded-2xl text-xs transition-all flex flex-col items-center gap-2 border ${
-                          selectedVoice === v.id 
-                          ? 'bg-purple-600/20 text-white border-purple-500 shadow-lg shadow-purple-500/10' 
-                          : 'bg-white/5 text-gray-400 border-white/5 hover:bg-white/10'
-                        }`}
-                      >
-                        <i className={`fa-solid ${v.icon} text-lg ${selectedVoice === v.id ? 'text-purple-400' : 'text-gray-500'}`}></i>
-                        <div className="text-center">
-                          <span className="font-bold block uppercase tracking-tighter text-[10px] mb-0.5">{v.label}</span>
-                          <span className="opacity-70 font-medium block leading-tight">{v.tone}</span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+                <div className="mt-3 flex justify-between border-t border-white/10 pt-3 text-lg font-black">
+                  <span>Total</span>
+                  <span>{formatCurrency(selectedProduct.price)}</span>
                 </div>
               </div>
 
               <button
                 type="submit"
-                disabled={isProcessing}
-                className="w-full bg-gradient-to-r from-blue-600 to-purple-600 py-4 rounded-2xl font-bold text-lg hover:opacity-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
+                disabled={isPaying}
+                className="w-full rounded-2xl bg-gradient-to-r from-amber-300 to-fuchsia-500 px-5 py-4 font-black text-black transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isProcessing ? (
-                  <>
-                    <i className="fa-solid fa-circle-notch animate-spin"></i>
-                    <span>{status === AppState.GENERATING_LYRICS ? 'Writing Lyrics...' : status === AppState.GENERATING_IMAGE ? 'Setting Artwork...' : 'Synthesizing Audio...'}</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="fa-solid fa-wand-magic-sparkles"></i>
-                    <span>Generate Creative Suite</span>
-                  </>
-                )}
+                {isPaying ? 'Processing payment...' : `Pay ${formatCurrency(selectedProduct.price)} & Email Link`}
               </button>
-
-              {error && (
-                <p className="text-red-400 text-sm text-center bg-red-400/10 py-2 rounded-lg border border-red-400/20">
-                  <i className="fa-solid fa-circle-exclamation mr-2"></i>
-                  {error}
-                </p>
-              )}
             </form>
-          </section>
 
-          {/* Right Column: Output */}
-          <section className="space-y-6">
-            {!songData && !isProcessing && (
-              <div className="h-full flex flex-col items-center justify-center text-center p-12 border-2 border-dashed border-white/5 rounded-3xl bg-white/2">
-                <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-6">
-                  <i className="fa-solid fa-rocket text-gray-500 text-2xl"></i>
-                </div>
-                <h3 className="text-xl font-semibold text-gray-400">Ready to Launch</h3>
-                <p className="text-gray-500 max-w-xs mt-2">Enter your concept and genre to see the magic happen.</p>
+            {order && (
+              <div className="mt-6 rounded-2xl border border-emerald-300/30 bg-emerald-300/10 p-4 text-sm text-emerald-50">
+                <p className="font-black"><i className="fa-solid fa-envelope-circle-check mr-2"></i>Download email ready</p>
+                <p className="mt-2">Order {order.orderNumber} for {order.customerName} will send <strong>{order.product.name}</strong> to {order.email}.</p>
+                <a href={order.downloadLink} className="mt-3 block break-all rounded-xl bg-black/30 p-3 font-mono text-xs text-emerald-200">
+                  {order.downloadLink}
+                </a>
               </div>
             )}
-
-            {isProcessing && (
-              <div className="space-y-6 animate-pulse">
-                <div className="aspect-square w-full bg-white/5 rounded-3xl flex items-center justify-center">
-                  <div className="text-center">
-                     <i className={`fa-solid ${userImage ? 'fa-image' : 'fa-palette'} text-4xl text-gray-600 mb-4`}></i>
-                     <p className="text-gray-500">{userImage ? 'Processing your artwork...' : 'Creating your visual...'}</p>
-                  </div>
-                </div>
-                <div className="h-40 bg-white/5 rounded-3xl"></div>
-              </div>
-            )}
-
-            {songData && !isProcessing && (
-              <div className="space-y-8 animate-in fade-in duration-700">
-                {/* Visual Preview */}
-                <div className="relative group">
-                  {flyerUrl ? (
-                    <img src={flyerUrl} alt="Generated Flyer" className="w-full aspect-square object-cover rounded-3xl shadow-2xl border border-white/10" />
-                  ) : (
-                    <div className="w-full aspect-square bg-gray-900 rounded-3xl flex items-center justify-center">
-                      <p className="text-gray-500">Image failed to load</p>
-                    </div>
-                  )}
-                  <div className="absolute top-4 left-4">
-                    <span className="bg-black/60 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest border border-white/10">
-                      {genre} • {songData.mood}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Audio Preview Component */}
-                <div className="flex justify-center">
-                  <AudioPreview audioData={audioBuffer} />
-                </div>
-
-                {/* Text Content */}
-                <div className="glass p-8 rounded-3xl space-y-6">
-                  <div>
-                    <h3 className="text-sm font-bold text-blue-400 uppercase tracking-widest mb-1">Title</h3>
-                    <h4 className="text-3xl font-bold">{songData.title}</h4>
-                  </div>
-                  
-                  <div>
-                    <h3 className="text-sm font-bold text-purple-400 uppercase tracking-widest mb-4">Lyrics</h3>
-                    <div className="prose prose-invert max-w-none">
-                      <pre className="whitespace-pre-wrap font-sans text-gray-300 leading-relaxed text-lg italic">
-                        {songData.lyrics}
-                      </pre>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-          </section>
-        </div>
+          </aside>
+        </section>
       </main>
-
-      {/* Footer / Mobile Nav Background */}
-      <footer className="mt-12 text-center text-gray-600 text-sm px-6">
-        <p>© 2024 FlyerBeat AI • Powered by Gemini 3</p>
-      </footer>
     </div>
   );
 };
